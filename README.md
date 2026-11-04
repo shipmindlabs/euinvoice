@@ -277,6 +277,54 @@ states_reverse_charge("Steuerschuldnerschaft des Leistungsempfängers")  # True
 states_reverse_charge("Payment within 14 days")                         # False
 ```
 
+### Article 226 item by item
+
+An auditor reads Art. 226 as a checklist, so here is that checklist against
+the API: what each item asks for, the field or property that carries it, and
+when it is required. Where the answer is that the package does not model the
+item, it says so instead of pointing at a field that would not satisfy it.
+
+| Item | What Art. 226 asks for | What carries it | Required under |
+| --- | --- | --- | --- |
+| 1 | The date of issue | `Invoice.issue_date` | always |
+| 2 | A sequential number identifying the document uniquely | `Invoice.number`, drawn from `SequentialNumbering` | always |
+| 3 | The supplier's VAT identification number | `Invoice.seller.vat_id` | every regime that charges or shifts VAT |
+| 4 | The customer's VAT identification number, where it is liable for the tax or receives an Art. 138 supply | `Invoice.buyer.vat_id`, with `Party.vat_id_validated` as the evidence behind it | `REVERSE_CHARGE`, `INTRA_COMMUNITY_SUPPLY` |
+| 5 | Full name and address of both parties | `Party.name` and `Party.address` on seller and buyer | always |
+| 6 | Quantity and nature of the goods, extent and nature of the services | `InvoiceLine.quantity`, `InvoiceLine.unit`, `InvoiceLine.description` | always |
+| 7 | The date of the supply, where it can be determined and differs from the issue date | `Invoice.supply_date` | when it differs; left out otherwise |
+| 7a | The mention of cash accounting, where the tax becomes chargeable on receipt of payment | not modelled | — |
+| 8 | The taxable amount per rate or exemption, the unit price excluding VAT, and discounts not already in that price | `InvoiceLine.unit_price` and `InvoiceLine.net` per line, `VatBreakdownRow.net` per bucket; discounts are not modelled, so a discounted price goes into `unit_price` | always |
+| 9 | The VAT rate applied | `InvoiceLine.vat_rate`, `VatBreakdownRow.rate` | every taxable line |
+| 10 | The VAT amount payable | `InvoiceLine.vat`, `VatBreakdownRow.vat`, `Invoice.total_vat` | every regime that charges seller VAT |
+| 10a | The mention of self-billing, where the customer issues the invoice | not modelled | — |
+| 11 | For an exemption, the provision it rests on or another statement of the exemption | `Invoice.notes`, or the note `VatDecision.invoice_note` derives | any `EXEMPT` or `ZERO_RATED` line |
+| 11a | The mention that the recipient accounts for the VAT | `Invoice.notes`, read by `states_reverse_charge`; implied by `VatDecision.invoice_note` across a border | `REVERSE_CHARGE` |
+| 12 | The details of a new means of transport | not modelled | — |
+| 13 | The mention of the margin scheme for travel agents | not modelled | — |
+| 14 | The mention of a margin scheme for second-hand goods, works of art, collectors' items or antiques | not modelled | — |
+| 15 | Name, address and VAT identification number of a tax representative | not modelled | — |
+
+Items 1, 2, 5, 6, 8 and 9 are structural: a document cannot exist without
+them, because `Invoice`, `Party` and `InvoiceLine` refuse an empty number, a
+party without an address, or a line without a description, a quantity or a
+price. Items 3, 4, 11 and 11a depend on the treatment, and those are the ones
+`check_required_fields` reports. Item 10 falls away by itself where the regime
+charges no seller VAT, and item 7 only applies when the supply date is not the
+issue date.
+
+Two of these are narrower than they look. Item 2 asks for a number that is
+unique, and `SequentialNumbering` checks only the numbers it issued itself
+against the counter store: uniqueness over the whole series is the store's
+property, not the library's. Item 4 asks for the identifier under which the
+customer received the supply, and whether that identifier was ever verified is
+the fact `vat_id_validated` records rather than one the package can establish.
+
+The items marked not modelled are the special schemes and arrangements this
+package does not encode. Nothing stops you from putting the statutory mention
+in `notes`, where it prints under the totals, but the package will not write it
+for you and will not notice that it is absent.
+
 ## Credit notes
 
 An invoice that was wrong is not rewritten; it is corrected by a second
