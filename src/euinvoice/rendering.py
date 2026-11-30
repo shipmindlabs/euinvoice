@@ -12,6 +12,7 @@ from .documents import DocumentKind
 from .invoice import Invoice, InvoiceLine, VatBreakdownRow
 from .money import Money
 from .parties import Party
+from .payment import PaymentDetails
 from .vat import EU_COUNTRIES, VatCategory
 
 __all__ = [
@@ -141,6 +142,7 @@ class InvoiceDocument:
     notes: str | None = None
     kind: DocumentKind = DocumentKind.INVOICE
     corrects: str | None = None
+    payment: PaymentDetails | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lines", tuple(self.lines))
@@ -153,6 +155,13 @@ class InvoiceDocument:
     @property
     def title(self) -> str:
         return f"{_KIND_LABELS[self.kind]} {self.number}"
+
+    @property
+    def payment_reference(self) -> str | None:
+        """What a remittance quotes: the stated reference, or the number."""
+        if self.payment is None:
+            return None
+        return self.payment.reference or self.number
 
     @classmethod
     def from_invoice(cls, invoice: Invoice) -> InvoiceDocument:
@@ -175,6 +184,7 @@ class InvoiceDocument:
             notes=invoice.notes,
             kind=invoice.kind,
             corrects=invoice.corrects,
+            payment=invoice.payment,
         )
 
 
@@ -218,6 +228,12 @@ table.totals .grand-total th, table.totals .grand-total td {
      font-weight: bold; border-top: 0.5mm solid #111; }
 .vat-note { margin-top: 8mm; font-weight: bold; }
 .notes { margin-top: 4mm; color: #444; white-space: pre-wrap; }
+.payment { margin-top: 8mm; }
+table.payment-details { width: auto; }
+table.payment-details th { text-align: left; font-weight: normal; color: #555;
+     padding: 0.5mm 6mm 0.5mm 0; }
+table.payment-details td { padding: 0.5mm 0; }
+.payment-terms { margin: 2mm 0 0 0; color: #444; }
 """
 
 
@@ -267,6 +283,35 @@ def _vat_row_html(row: VatBreakdownRow) -> str:
         f"<td>{escape(_format_money(row.vat))}</td>"
         "</tr>"
     )
+
+
+def _payment_html(payment: PaymentDetails, reference: str) -> str:
+    rows: list[tuple[str, str]] = []
+    if payment.account_holder:
+        rows.append(("Account holder", payment.account_holder))
+    if payment.formatted_iban:
+        rows.append(("IBAN", payment.formatted_iban))
+    if payment.bic:
+        rows.append(("BIC", payment.bic))
+    if payment.bank_name:
+        rows.append(("Bank", payment.bank_name))
+    rows.append(("Reference", reference))
+
+    parts = [
+        '<section class="payment">',
+        "<h2>Payment</h2>",
+        '<table class="payment-details">',
+        "<tbody>",
+    ]
+    parts.extend(
+        f"<tr><th>{escape(label)}</th><td>{escape(value)}</td></tr>"
+        for label, value in rows
+    )
+    parts.extend(["</tbody>", "</table>"])
+    if payment.terms:
+        parts.append(f'<p class="payment-terms">{escape(payment.terms)}</p>')
+    parts.append("</section>")
+    return "\n".join(parts)
 
 
 def render_html(document: InvoiceDocument, *, stylesheet: str | None = None) -> str:
@@ -342,6 +387,8 @@ def render_html(document: InvoiceDocument, *, stylesheet: str | None = None) -> 
         parts.append(f'<p class="vat-note">{escape(document.vat_note)}</p>')
     if document.notes:
         parts.append(f'<p class="notes">{escape(document.notes)}</p>')
+    if document.payment is not None and document.payment_reference:
+        parts.append(_payment_html(document.payment, document.payment_reference))
     parts.extend(["</body>", "</html>", ""])
     return "\n".join(parts)
 

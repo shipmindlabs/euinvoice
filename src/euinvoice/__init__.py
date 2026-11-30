@@ -21,6 +21,7 @@ from .numbering import (
     SequentialNumbering,
 )
 from .parties import Address, Party
+from .payment import PaymentDetails, is_valid_bic, is_valid_iban
 from .rendering import (
     DEFAULT_STYLESHEET,
     DocumentLine,
@@ -63,6 +64,7 @@ __all__ = [
     "NumberSeries",
     "NumberingError",
     "Party",
+    "PaymentDetails",
     "PdfRenderer",
     "Period",
     "REVERSE_CHARGE_WORDINGS",
@@ -78,6 +80,8 @@ __all__ = [
     "__version__",
     "check_required_fields",
     "decide_vat_regime",
+    "is_valid_bic",
+    "is_valid_iban",
     "render_html",
     "render_pdf",
     "states_reverse_charge",

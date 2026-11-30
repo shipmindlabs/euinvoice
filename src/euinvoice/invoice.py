@@ -11,6 +11,7 @@ from .compliance import MissingRequiredField, check_required_fields
 from .documents import DocumentKind
 from .money import CurrencyMismatch, Money, to_decimal
 from .parties import Party
+from .payment import PaymentDetails
 from .vat import (
     EU_COUNTRIES,
     RegimeMismatch,
@@ -146,6 +147,7 @@ class Invoice:
     supply_kind: SupplyKind = SupplyKind.SERVICES
     kind: DocumentKind = DocumentKind.INVOICE
     corrects: str | None = None
+    payment: PaymentDetails | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.number, str) or not self.number.strip():
@@ -162,6 +164,8 @@ class Invoice:
             raise TypeError("supply_kind must be a SupplyKind")
         if not isinstance(self.kind, DocumentKind):
             raise TypeError("kind must be a DocumentKind")
+        if self.payment is not None and not isinstance(self.payment, PaymentDetails):
+            raise TypeError("payment must be a PaymentDetails")
 
         if self.corrects is not None:
             if not isinstance(self.corrects, str):
