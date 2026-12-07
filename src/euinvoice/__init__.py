@@ -9,6 +9,7 @@ from .compliance import (
 )
 from .documents import DocumentKind
 from .invoice import Invoice, InvoiceLine, VatBreakdownRow
+from .issuing import InvoiceIssuer
 from .money import CurrencyMismatch, Money
 from .numbering import (
     CounterKey,
@@ -57,6 +58,7 @@ __all__ = [
     "InMemoryCounterStore",
     "Invoice",
     "InvoiceDocument",
+    "InvoiceIssuer",
     "InvoiceLine",
     "IssuedNumber",
     "MissingRequiredField",

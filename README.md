@@ -422,6 +422,37 @@ the same value out twice. `SequentialNumbering` checks every value against the
 one before it and raises `NumberingError` on a skip or a repeat, so a broken
 adapter fails at the first bad number rather than at the next audit.
 
+### Issuing a document and its number together
+
+A number drawn for a document that then turns out to be invalid is a gap in
+the series, and a gap is what an audit asks about. `InvoiceIssuer` holds the
+seller, the series and the account the seller is paid into, and hands out a
+number only once the document has been accepted:
+
+```python
+from euinvoice import InvoiceIssuer, PaymentDetails
+
+issuer = InvoiceIssuer(
+    seller=seller,
+    numbering=numbering,
+    payment=PaymentDetails(iban="DE89 3704 0044 0532 0130 00", bic="COBADEFFXXX"),
+)
+
+invoice = issuer.issue(date(2026, 3, 1), buyer, [consulting])
+
+print(invoice.number)       # INV-2026-0001
+print(invoice.total_gross)  # 1071.00 EUR
+```
+
+`issue` takes the optional arguments of `Invoice` as keywords — `due_date`,
+`supply_date`, `notes`, `supply_kind`, `kind`, `corrects` and `payment` — and
+fills in the seller and the payment details it was built with, so passing
+`payment` overrides them for that one document. Everything `Invoice` refuses
+it refuses too, and the counter stays where it was when it does: a draft that
+raises `RegimeMismatch` or `MissingRequiredField` leaves the next number to
+the document that gets it right. One issuer stands for one series, so credit
+notes get their own (`NumberSeries("CN")`) rather than sharing a counter.
+
 ## Rendering
 
 `InvoiceDocument` is the print view of an invoice: parties as address blocks,
