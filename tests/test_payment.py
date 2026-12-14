@@ -23,6 +23,7 @@ from euinvoice import (
 IBAN = "DE89370400440532013000"
 SPACED_IBAN = "DE89 3704 0044 0532 0130 00"
 BROKEN_IBAN = "DE89370400440532013001"
+SHORT_IBAN = "NO9386011117947"
 
 
 def party(name: str, vat_id: str) -> Party:
@@ -116,6 +117,94 @@ class TestCheckingADraft:
     def test_a_bic_is_checked_by_shape(self):
         assert is_valid_bic("cobadeffxxx")
         assert not is_valid_bic("COBADEFFXX")
+
+
+class TestIbanShape:
+    def test_the_shortest_ibans_are_accepted(self):
+        assert is_valid_iban(SHORT_IBAN)
+
+    def test_a_group_shorter_than_four_is_printed_as_it_falls(self):
+        assert PaymentDetails(iban=SHORT_IBAN).formatted_iban == "NO93 8601 1117 947"
+
+    def test_what_is_printed_still_passes_the_check(self):
+        details = PaymentDetails(iban=IBAN)
+        assert details.formatted_iban != details.iban
+        assert is_valid_iban(details.formatted_iban)
+
+    def test_any_whitespace_is_ignored(self):
+        assert is_valid_iban("de89\t3704 0044\n0532 0130 00")
+
+    def test_other_separators_are_not_ignored(self):
+        assert not is_valid_iban("DE89-3704-0044-0532-0130-00")
+
+    def test_the_country_code_must_be_two_letters(self):
+        assert not is_valid_iban("1289370400440532013000")
+
+    def test_the_check_digits_must_be_digits(self):
+        assert not is_valid_iban("DEXX370400440532013000")
+
+    def test_digits_outside_ascii_do_not_count_as_digits(self):
+        assert not is_valid_iban("DE8937040044053201300Ω")
+
+    def test_too_long_is_not_an_iban(self):
+        assert not is_valid_iban("DE893704004405320130003704004405320")
+
+    def test_nothing_is_not_an_identifier(self):
+        assert not is_valid_iban("")
+        assert not is_valid_iban("   ")
+        assert not is_valid_bic("")
+
+
+class TestBicShape:
+    def test_a_location_code_may_contain_digits(self):
+        assert is_valid_bic("COBADE33")
+
+    def test_the_institution_code_must_be_letters(self):
+        assert not is_valid_bic("COB1DEFFXXX")
+
+    def test_the_country_code_must_be_letters(self):
+        assert not is_valid_bic("COBA2EFFXXX")
+
+    def test_nine_or_ten_characters_are_neither_shape(self):
+        assert not is_valid_bic("COBADEFFX")
+        assert not is_valid_bic("COBADEFFXX")
+
+
+class TestTheOtherDetails:
+    def test_a_blank_detail_is_not_a_detail(self):
+        with pytest.raises(ValueError):
+            PaymentDetails(account_holder="   ")
+
+    def test_a_blank_iban_is_refused_before_the_check_digits(self):
+        with pytest.raises(ValueError):
+            PaymentDetails(iban="   ")
+
+    def test_every_text_detail_must_be_text(self):
+        for field in ("account_holder", "bank_name", "reference", "terms"):
+            with pytest.raises(TypeError):
+                PaymentDetails(**{field: 4711})
+
+    def test_every_text_detail_is_stripped(self):
+        details = PaymentDetails(
+            account_holder=" Nordwind GmbH ",
+            bank_name=" Commerzbank ",
+            reference=" CUST-4711 ",
+            terms=" Payable on receipt. ",
+        )
+        assert details.account_holder == "Nordwind GmbH"
+        assert details.bank_name == "Commerzbank"
+        assert details.reference == "CUST-4711"
+        assert details.terms == "Payable on receipt."
+
+    def test_a_bic_alone_is_detail_enough(self):
+        assert PaymentDetails(bic="COBADEFFXXX").iban is None
+
+    def test_details_that_normalise_to_the_same_account_are_equal(self):
+        assert PaymentDetails(iban=SPACED_IBAN.lower()) == PaymentDetails(iban=IBAN)
+
+    def test_details_can_be_put_in_a_set(self):
+        together = {PaymentDetails(iban=IBAN), PaymentDetails(iban=SPACED_IBAN)}
+        assert len(together) == 1
 
 
 class TestOnTheInvoice:
