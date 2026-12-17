@@ -25,6 +25,13 @@ SPACED_IBAN = "DE89 3704 0044 0532 0130 00"
 BROKEN_IBAN = "DE89370400440532013001"
 SHORT_IBAN = "NO9386011117947"
 
+# Twenty characters where Germany registered twenty-two, with check digits
+# worked out around the shorter number.
+SHORTENED_DE_IBAN = "DE863704004405320130"
+# The United Kingdom is neither in the EU nor in the EEA, so its length is not
+# in the table.
+UNTABLED_IBAN = "GB82WEST12345698765432"
+
 
 def party(name: str, vat_id: str) -> Party:
     return Party(
@@ -153,6 +160,30 @@ class TestIbanShape:
         assert not is_valid_iban("")
         assert not is_valid_iban("   ")
         assert not is_valid_bic("")
+
+
+class TestRegisteredLength:
+    """A country that registered a length has its IBANs measured against it."""
+
+    def test_the_registered_length_passes(self):
+        assert len(IBAN) == 22
+        assert is_valid_iban(IBAN)
+
+    def test_another_length_fails_though_the_check_digits_agree(self):
+        assert len(SHORTENED_DE_IBAN) == 20
+        assert not is_valid_iban(SHORTENED_DE_IBAN)
+
+    def test_the_details_refuse_it_too(self):
+        with pytest.raises(ValueError):
+            PaymentDetails(iban=SHORTENED_DE_IBAN)
+
+    def test_a_country_outside_the_table_keeps_the_range_check(self):
+        assert is_valid_iban(UNTABLED_IBAN)
+        assert PaymentDetails(iban=UNTABLED_IBAN).iban == UNTABLED_IBAN
+
+    def test_an_eea_country_outside_the_union_is_in_the_table(self):
+        assert is_valid_iban(SHORT_IBAN)
+        assert not is_valid_iban("NO938601111794712")
 
 
 class TestBicShape:

@@ -8,6 +8,41 @@ __all__ = ["PaymentDetails", "is_valid_bic", "is_valid_iban"]
 
 _TEXT_FIELDS = ("account_holder", "bank_name", "reference", "terms")
 
+# The length each country registered with SWIFT for its IBANs: the EU member
+# states plus the rest of the EEA.
+_IBAN_LENGTHS = {
+    "AT": 20,
+    "BE": 16,
+    "BG": 22,
+    "CY": 28,
+    "CZ": 24,
+    "DE": 22,
+    "DK": 18,
+    "EE": 20,
+    "ES": 24,
+    "FI": 18,
+    "FR": 27,
+    "GR": 27,
+    "HR": 21,
+    "HU": 28,
+    "IE": 22,
+    "IS": 26,
+    "IT": 27,
+    "LI": 21,
+    "LT": 20,
+    "LU": 20,
+    "LV": 21,
+    "MT": 31,
+    "NL": 18,
+    "NO": 15,
+    "PL": 28,
+    "PT": 25,
+    "RO": 24,
+    "SE": 24,
+    "SI": 19,
+    "SK": 24,
+}
+
 
 def _compact(value: str) -> str:
     return "".join(value.split()).upper()
@@ -35,9 +70,15 @@ def _mod_97(iban: str) -> int:
 def is_valid_iban(value: object) -> bool:
     """Whether ``value`` is an IBAN whose check digits agree with the rest.
 
-    The mod-97 check catches a mistyped account number. It says nothing about
-    whether the account exists or whom it belongs to, and the structure each
-    country gives its own account numbers is not checked here.
+    The mod-97 check catches a mistyped account number, and a country that
+    registered a length has its IBANs measured against it, so a digit lost
+    from a German account is refused even when the check digits were worked
+    out around the shorter number. A country the table does not name keeps
+    only the 15 to 34 characters the standard allows.
+
+    What is still not checked is the structure a country gives its own account
+    numbers: which characters are the bank, the branch and the account. And
+    nothing here says that the account exists or whom it belongs to.
     """
     if not isinstance(value, str):
         return False
@@ -45,6 +86,9 @@ def is_valid_iban(value: object) -> bool:
     if not iban.isascii() or not iban.isalnum() or not 15 <= len(iban) <= 34:
         return False
     if not iban[:2].isalpha() or not iban[2:4].isdigit():
+        return False
+    registered = _IBAN_LENGTHS.get(iban[:2])
+    if registered is not None and len(iban) != registered:
         return False
     return _mod_97(iban) == 1
 
