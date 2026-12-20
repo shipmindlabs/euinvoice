@@ -422,6 +422,30 @@ the same value out twice. `SequentialNumbering` checks every value against the
 one before it and raises `NumberingError` on a skip or a repeat, so a broken
 adapter fails at the first bad number rather than at the next audit.
 
+### Numbers that count up while the dates go down
+
+A number says when the document was issued as well as where it sits in the
+series, and the two are read together: a higher number carrying an earlier
+date is what backdating looks like from the outside.
+
+```python
+numbering = SequentialNumbering(
+    NumberSeries("INV"), InMemoryCounterStore(), chronological=True
+)
+
+numbering.next_number(date(2026, 3, 10))
+numbering.next_number(date(2026, 3, 9))  # NumberingError
+```
+
+With `chronological=True`, `next_number` raises `NumberingError` when the
+issue date precedes the last date numbered under the same counter, and it
+raises before the store is asked, so the refused document costs no counter
+value and leaves no gap. The same date passes, because the invoices of one day
+have no order between them, and each period is compared on its own: the first
+number of a new counter has no date to go back from. The flag is off by
+default and it only sees the dates this instance numbered itself, so a process
+that restarts starts comparing again from its first number.
+
 ### Issuing a document and its number together
 
 A number drawn for a document that then turns out to be invalid is a gap in

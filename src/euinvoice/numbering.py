@@ -151,24 +151,52 @@ class SequentialNumbering:
     Every value the store returns is checked against the one before it, so a
     store that skips or repeats is reported instead of silently producing a
     sequence that no tax office will accept.
+
+    With ``chronological=True`` the dates are checked as well: an issue date
+    earlier than the last one numbered under the same counter is refused
+    before the store is asked, so a refused document costs no counter value.
     """
 
-    def __init__(self, series: NumberSeries, store: CounterStore) -> None:
+    def __init__(
+        self,
+        series: NumberSeries,
+        store: CounterStore,
+        *,
+        chronological: bool = False,
+    ) -> None:
         if not isinstance(series, NumberSeries):
             raise TypeError("series must be a NumberSeries")
         if not isinstance(store, CounterStore):
             raise TypeError("store must implement next_count(key)")
+        if not isinstance(chronological, bool):
+            raise TypeError("chronological must be a bool")
         self._series = series
         self._store = store
+        self._chronological = chronological
         self._last: dict[CounterKey, int] = {}
+        self._last_date: dict[CounterKey, date] = {}
 
     @property
     def series(self) -> NumberSeries:
         return self._series
 
+    @property
+    def chronological(self) -> bool:
+        return self._chronological
+
     def next_number(self, issue_date: date) -> IssuedNumber:
         """Take the next number for the period ``issue_date`` falls in."""
         key = self._series.key_for(issue_date)
+
+        if self._chronological:
+            last_date = self._last_date.get(key)
+            if last_date is not None and issue_date < last_date:
+                raise NumberingError(
+                    f"{key} was last numbered on {last_date.isoformat()}; "
+                    f"a document dated {issue_date.isoformat()} would take "
+                    "the series backwards"
+                )
+
         counter = self._store.next_count(key)
 
         if isinstance(counter, bool) or not isinstance(counter, int):
@@ -184,6 +212,7 @@ class SequentialNumbering:
                 "a sequence may neither skip nor repeat"
             )
         self._last[key] = counter
+        self._last_date[key] = issue_date
 
         return IssuedNumber(
             number=self._series.format(counter, issue_date),

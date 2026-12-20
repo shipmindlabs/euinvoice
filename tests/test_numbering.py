@@ -22,10 +22,16 @@ from euinvoice import (
 )
 
 
-def numbering(series: NumberSeries | None = None, store=None) -> SequentialNumbering:
+def numbering(
+    series: NumberSeries | None = None,
+    store=None,
+    *,
+    chronological: bool = False,
+) -> SequentialNumbering:
     return SequentialNumbering(
         series if series is not None else NumberSeries("INV"),
         store if store is not None else InMemoryCounterStore(),
+        chronological=chronological,
     )
 
 
@@ -37,6 +43,17 @@ class FixedStore:
 
     def next_count(self, key):
         return self._values.pop(0)
+
+
+class CountingStore:
+    """A store that records how often it was asked for a count."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def next_count(self, key):
+        self.calls += 1
+        return self.calls
 
 
 def party(country: str, vat_id: str | None = None) -> Party:
@@ -168,6 +185,66 @@ class TestStoreContract:
     def test_a_non_integer_counter_is_rejected(self):
         with pytest.raises(NumberingError):
             numbering(store=FixedStore(["1"])).next_number(date(2026, 3, 1))
+
+
+class TestChronologicalOrder:
+    def test_the_flag_is_off_by_default(self):
+        assert not numbering().chronological
+        assert numbering(chronological=True).chronological
+
+    def test_dates_may_go_backwards_by_default(self):
+        numbers = numbering()
+        numbers.next_number(date(2026, 3, 10))
+        assert numbers.next_number(date(2026, 3, 1)).number == "INV-2026-0002"
+
+    def test_an_earlier_date_is_refused(self):
+        numbers = numbering(chronological=True)
+        numbers.next_number(date(2026, 3, 10))
+        with pytest.raises(NumberingError) as error:
+            numbers.next_number(date(2026, 3, 9))
+        assert "2026-03-09" in str(error.value)
+
+    def test_the_refusal_leaves_the_counter_untouched(self):
+        store = InMemoryCounterStore()
+        numbers = numbering(store=store, chronological=True)
+        numbers.next_number(date(2026, 3, 10))
+        with pytest.raises(NumberingError):
+            numbers.next_number(date(2026, 3, 9))
+        assert store.current(CounterKey("INV", "2026")) == 1
+        assert numbers.next_number(date(2026, 3, 10)).number == "INV-2026-0002"
+
+    def test_the_store_is_never_asked(self):
+        store = CountingStore()
+        numbers = numbering(store=store, chronological=True)
+        numbers.next_number(date(2026, 3, 10))
+        with pytest.raises(NumberingError):
+            numbers.next_number(date(2026, 3, 9))
+        assert store.calls == 1
+
+    def test_the_same_date_passes(self):
+        numbers = numbering(chronological=True)
+        issued = [numbers.next_number(date(2026, 3, 10)).counter for _ in range(3)]
+        assert issued == [1, 2, 3]
+
+    def test_a_later_date_passes(self):
+        numbers = numbering(chronological=True)
+        numbers.next_number(date(2026, 3, 10))
+        assert numbers.next_number(date(2026, 3, 11)).counter == 2
+
+    def test_a_new_period_has_no_date_to_compare_against(self):
+        numbers = numbering(chronological=True)
+        numbers.next_number(date(2027, 1, 2))
+        assert numbers.next_number(date(2026, 12, 31)).number == "INV-2026-0001"
+
+    def test_the_flag_is_keyword_only(self):
+        with pytest.raises(TypeError):
+            SequentialNumbering(NumberSeries("INV"), InMemoryCounterStore(), True)
+
+    def test_the_flag_must_be_a_bool(self):
+        with pytest.raises(TypeError):
+            SequentialNumbering(
+                NumberSeries("INV"), InMemoryCounterStore(), chronological="yes"
+            )
 
 
 class TestInvoiceIntegration:
